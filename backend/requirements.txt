@@ -1,0 +1,35 @@
+# Django
+Django>=4.2,<5.0
+djangorestframework>=3.14,<4.0
+django-filter>=23.0
+django-cors-headers>=4.3
+django-softdelete>=0.1.5
+
+# Authentication
+djangorestframework-simplejwt>=5.3
+PyJWT>=2.8
+
+# Database
+psycopg2-binary>=2.9,<3.0
+dj-database-url>=2.1
+
+# Environment
+python-decouple>=3.8
+
+# Utilities
+python-dateutil>=2.8
+drf-spectacular>=0.27
+Pillow>=10.0
+
+# Development & Testing
+pytest-django>=4.7
+pytest-cov>=4.1
+factory-boy>=3.3
+black>=24.0
+ruff>=0.2
+mypy>=1.8
+django-stubs>=4.3
+
+# Production
+gunicorn>=21.2
+whitenoise>=6.6
