@@ -99,6 +99,45 @@ class Equipment(BaseModel):
             ),
         ]
 
+    def clean(self) -> None:
+        """Validate equipment relationships."""
+        from django.core.exceptions import ValidationError
+
+        if self.parent_equipment_id:
+            if self.parent_equipment_id == self.id:
+                raise ValidationError("Equipment cannot be its own parent.")
+
+            # Check for circular hierarchy (walk up the tree)
+            visited = {self.id}
+            current = self.parent_equipment
+            while current is not None:
+                if current.id in visited:
+                    raise ValidationError(
+                        "Circular hierarchy detected: equipment cannot be nested "
+                        "under its own descendant."
+                    )
+                visited.add(current.id)
+                current = current.parent_equipment
+
+            # Parent must belong to the same system
+            if (
+                self.parent_equipment
+                and self.parent_equipment.system_id != self.system_id
+            ):
+                raise ValidationError(
+                    "Parent equipment must belong to the same system."
+                )
+
+        # Validate quantities
+        if self.quantity_installed < self.quantity_required:
+            raise ValidationError(
+                "Installed quantity cannot be less than required quantity."
+            )
+        if self.standby_quantity > self.quantity_installed:
+            raise ValidationError(
+                "Standby quantity cannot exceed installed quantity."
+            )
+
     def __str__(self) -> str:
         """Return string representation."""
         return f"{self.equipment_tag} - {self.name}"

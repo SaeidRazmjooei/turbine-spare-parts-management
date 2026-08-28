@@ -37,9 +37,58 @@ class EquipmentComponentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
 
+    def validate(self, attrs: dict) -> dict:
+        """Validate component quantities."""
+        qty_installed = attrs.get(
+            "quantity_installed",
+            getattr(self.instance, "quantity_installed", 1),
+        )
+        qty_required = attrs.get(
+            "quantity_required",
+            getattr(self.instance, "quantity_required", 1),
+        )
+        if qty_installed < qty_required:
+            raise serializers.ValidationError(
+                {"quantity_installed": "Installed quantity cannot be less than required."}
+            )
+        return attrs
+
+
+class EquipmentListSerializer(serializers.ModelSerializer):
+    """Lightweight serializer for equipment list views."""
+
+    component_count = serializers.IntegerField(
+        source="components.count", read_only=True
+    )
+    system_name = serializers.CharField(source="system.name", read_only=True)
+    child_count = serializers.SerializerMethodField()
+
+    class Meta:
+        """Meta options."""
+
+        model = Equipment
+        fields = [
+            "id",
+            "system",
+            "system_name",
+            "equipment_tag",
+            "name",
+            "equipment_type",
+            "manufacturer",
+            "criticality",
+            "active",
+            "component_count",
+            "child_count",
+            "quantity_installed",
+        ]
+
+    def get_child_count(self, obj: Equipment) -> int:
+        """Get count of child equipment."""
+        return obj.child_equipment.count()
+
 
 class EquipmentSerializer(serializers.ModelSerializer):
-    """Serializer for Equipment model."""
+    """Serializer for Equipment model (detail view)."""
 
     components = EquipmentComponentSerializer(many=True, read_only=True)
     component_count = serializers.IntegerField(
@@ -47,6 +96,12 @@ class EquipmentSerializer(serializers.ModelSerializer):
     )
     child_equipment_count = serializers.SerializerMethodField()
     system_name = serializers.CharField(source="system.name", read_only=True)
+    turbine_tag = serializers.CharField(
+        source="system.turbine.tag_number", read_only=True
+    )
+    parent_tag = serializers.CharField(
+        source="parent_equipment.equipment_tag", read_only=True, default=None
+    )
     standby_ratio = serializers.FloatField(
         source="total_standby_ratio", read_only=True
     )
@@ -59,7 +114,9 @@ class EquipmentSerializer(serializers.ModelSerializer):
             "id",
             "system",
             "system_name",
+            "turbine_tag",
             "parent_equipment",
+            "parent_tag",
             "equipment_tag",
             "name",
             "equipment_type",
@@ -87,13 +144,61 @@ class EquipmentSerializer(serializers.ModelSerializer):
         """Get count of child equipment."""
         return obj.child_equipment.count()
 
+    def validate(self, attrs: dict) -> dict:
+        """Validate equipment relationships and quantities."""
+        parent = attrs.get("parent_equipment")
+        system = attrs.get("system", getattr(self.instance, "system", None))
 
-class EquipmentListSerializer(serializers.ModelSerializer):
-    """Lightweight serializer for equipment list views."""
+        # Parent must belong to the same system
+        if parent and system and parent.system_id != system.id:
+            raise serializers.ValidationError(
+                {"parent_equipment": "Parent equipment must belong to the same system."}
+            )
 
-    component_count = serializers.IntegerField(
-        source="components.count", read_only=True
-    )
+        # Circular hierarchy check
+        if parent:
+            instance_id = self.instance.id if self.instance else None
+            visited = {instance_id} if instance_id else set()
+            current = parent
+            while current is not None:
+                if current.id in visited:
+                    raise serializers.ValidationError(
+                        {"parent_equipment": "Circular hierarchy detected."}
+                    )
+                visited.add(current.id)
+                current = current.parent_equipment
+
+        # Quantity validation
+        qty_installed = attrs.get(
+            "quantity_installed",
+            getattr(self.instance, "quantity_installed", 1),
+        )
+        qty_required = attrs.get(
+            "quantity_required",
+            getattr(self.instance, "quantity_required", 1),
+        )
+        standby = attrs.get(
+            "standby_quantity",
+            getattr(self.instance, "standby_quantity", 0),
+        )
+
+        if qty_installed < qty_required:
+            raise serializers.ValidationError(
+                {"quantity_installed": "Installed quantity cannot be less than required."}
+            )
+        if standby > qty_installed:
+            raise serializers.ValidationError(
+                {"standby_quantity": "Standby quantity cannot exceed installed quantity."}
+            )
+
+        return attrs
+
+
+class EquipmentHierarchySerializer(serializers.ModelSerializer):
+    """Lightweight serializer for hierarchy navigation."""
+
+    children = serializers.SerializerMethodField()
+    components_count = serializers.SerializerMethodField()
 
     class Meta:
         """Meta options."""
@@ -101,12 +206,20 @@ class EquipmentListSerializer(serializers.ModelSerializer):
         model = Equipment
         fields = [
             "id",
-            "system",
             "equipment_tag",
             "name",
             "equipment_type",
             "criticality",
             "active",
-            "component_count",
-            "quantity_installed",
+            "components_count",
+            "children",
         ]
+
+    def get_children(self, obj: Equipment) -> list[dict]:
+        """Get child equipment (one level deep)."""
+        children = obj.child_equipment.filter(active=True)
+        return EquipmentHierarchySerializer(children, many=True).data
+
+    def get_components_count(self, obj: Equipment) -> int:
+        """Get count of components."""
+        return obj.components.count()

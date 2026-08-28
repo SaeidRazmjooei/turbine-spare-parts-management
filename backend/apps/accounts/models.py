@@ -3,6 +3,7 @@ import uuid
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils.functional import cached_property
 
 from apps.core.models import BaseModelUUID
 
@@ -45,6 +46,39 @@ class User(AbstractUser):
             models.Index(fields=["department"], name="idx_user_department"),
         ]
 
+    @cached_property
+    def role_names(self) -> list[str]:
+        """Return a list of role names assigned to this user."""
+        return list(
+            self.user_roles.filter(role__active=True).values_list(
+                "role__name", flat=True
+            )
+        )
+
+    def has_role(self, *role_names: str) -> bool:
+        """Check if user has any of the given roles."""
+        return bool(
+            self.user_roles.filter(role__name__in=role_names, role__active=True).exists()
+        )
+
+    def get_all_permissions_flat(self) -> set[str]:
+        """Return the union of all permission codenames from all assigned roles."""
+        return set(
+            self.user_roles.filter(role__active=True)
+            .values_list("role__permissions__codename", flat=True)
+            .distinct()
+        )
+
+    def has_perm_from_role(self, perm: str) -> bool:
+        """Check if user has a specific permission via any assigned role."""
+        if self.is_superuser:
+            return True
+        return (
+            self.user_roles.filter(
+                role__active=True, role__permissions__codename=perm
+            ).exists()
+        )
+
     def __str__(self) -> str:
         """Return string representation."""
         return self.get_full_name() or self.username
@@ -69,6 +103,10 @@ class Role(BaseModelUUID):
         verbose_name = "Role"
         verbose_name_plural = "Roles"
         ordering = ["name"]
+
+    def has_permission(self, codename: str) -> bool:
+        """Check if this role has a specific permission."""
+        return self.permissions.filter(codename=codename).exists()
 
     def __str__(self) -> str:
         """Return string representation."""

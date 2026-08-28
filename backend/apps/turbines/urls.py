@@ -5,9 +5,10 @@ from rest_framework.routers import DefaultRouter
 from apps.turbines import views
 
 router = DefaultRouter()
+# Register specific prefixes BEFORE the root viewset so they match first
 router.register("disciplines", views.DisciplineViewSet)
-router.register("", views.TurbineViewSet)
 router.register("systems", views.TurbineSystemViewSet)
+router.register("", views.TurbineViewSet)  # Root must be LAST
 
 urlpatterns = [
     path("", include(router.urls)),

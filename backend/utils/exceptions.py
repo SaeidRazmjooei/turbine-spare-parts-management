@@ -46,6 +46,27 @@ def _get_detail_message(response: Response) -> str:
     return messages.get(status_code, "An error occurred")
 
 
+def error_response(detail: str = "An error occurred", errors: dict | None = None, status_code: int = 400) -> Response:
+    """Create a consistent error response.
+
+    Args:
+        detail: Error message.
+        errors: Optional dict of field errors.
+        status_code: HTTP status code.
+
+    Returns:
+        Response with {success: false, detail, errors} format.
+    """
+    return Response(
+        {
+            "success": False,
+            "detail": detail,
+            "errors": errors or {},
+        },
+        status=status_code,
+    )
+
+
 def success_response(data=None, detail: str = "", status_code: int = 200) -> Response:
     """Create a consistent success response.
 
