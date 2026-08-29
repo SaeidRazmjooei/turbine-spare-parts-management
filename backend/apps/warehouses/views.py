@@ -1,5 +1,5 @@
 """Views for the warehouses app."""
-from rest_framework import viewsets
+from rest_framework import permissions, viewsets
 
 from apps.warehouses.models import Warehouse, WarehouseLocation
 from apps.warehouses.serializers import (
@@ -17,6 +17,7 @@ class WarehouseViewSet(viewsets.ModelViewSet):
     search_fields = ["name", "code", "city", "country"]
     filterset_fields = ["active"]
     ordering_fields = ["name", "code", "created_at"]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_serializer_class(self):  # type: ignore[override]
         """Use lightweight serializer for list actions."""
@@ -33,3 +34,4 @@ class WarehouseLocationViewSet(viewsets.ModelViewSet):
     search_fields = ["zone", "rack", "shelf", "bin", "description"]
     filterset_fields = ["warehouse", "active"]
     ordering_fields = ["zone", "rack", "shelf", "bin", "created_at"]
+    permission_classes = [permissions.IsAuthenticated]

@@ -5,7 +5,7 @@ from rest_framework.routers import DefaultRouter
 from apps.audit_logs import views
 
 router = DefaultRouter()
-router.register("", views.AuditLogViewSet)
+router.register("", views.AuditLogViewSet, basename="auditlog")
 
 urlpatterns = [
     path("", include(router.urls)),

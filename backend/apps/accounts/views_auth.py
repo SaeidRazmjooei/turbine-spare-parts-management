@@ -1,7 +1,10 @@
 """Auth views: login, logout, profile, change password, password reset."""
+import logging
+
 from django.contrib.auth import get_user_model
 from rest_framework import permissions, status
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -17,6 +20,7 @@ from apps.accounts.serializers_auth import (
 from utils.exceptions import error_response, success_response
 
 User = get_user_model()
+logger = logging.getLogger("apps.accounts")
 
 
 def get_tokens_for_user(user: User) -> dict[str, str]:
@@ -28,11 +32,24 @@ def get_tokens_for_user(user: User) -> dict[str, str]:
     }
 
 
+class LoginThrottle(AnonRateThrottle):
+    """Throttle for login attempts — limits to 20 per minute."""
+
+    rate = "20/minute"
+
+
+class PasswordResetThrottle(AnonRateThrottle):
+    """Throttle for password reset requests — limits to 5 per minute."""
+
+    rate = "5/minute"
+
+
 class LoginView(APIView):
     """Authenticate user and return JWT tokens + user profile."""
 
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
+    throttle_classes = [LoginThrottle]
 
     def post(self, request):
         """Handle login request."""
@@ -44,29 +61,36 @@ class LoginView(APIView):
         username = serializer.validated_data["username"]
         password = serializer.validated_data["password"]
 
+        # Always use the same error message to prevent user enumeration
+        invalid_msg = "Invalid username or password."
+
         try:
             user = User.objects.get(username=username)
         except User.DoesNotExist:
+            # Use相同的错误信息防止用户枚举
+            logger.info("Login attempt for non-existent user: %s", username)
             return error_response(
-                "Invalid credentials.",
+                invalid_msg,
                 status_code=status.HTTP_401_UNAUTHORIZED,
             )
 
         if not user.check_password(password):
+            logger.info("Failed login attempt for user: %s", username)
             return error_response(
-                "Invalid credentials.",
+                invalid_msg,
                 status_code=status.HTTP_401_UNAUTHORIZED,
             )
 
         if not user.is_active:
             return error_response(
-                "Account is disabled.",
+                "This account has been disabled. Contact your administrator.",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
 
         tokens = get_tokens_for_user(user)
         user_data = AuthUserSerializer(user).data
 
+        logger.info("Successful login for user: %s", username)
         return success_response(
             data={
                 "access": tokens["access"],
@@ -149,19 +173,25 @@ class PasswordResetRequestView(APIView):
 
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
+    throttle_classes = [PasswordResetThrottle]
 
     def post(self, request):
-        """Handle password reset request."""
+        """Handle password reset request.
+
+        Always returns success regardless of whether the email exists,
+        to prevent email enumeration.
+        """
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         email = serializer.validated_data["email"]
         try:
             user = User.objects.get(email=email, is_active=True)
-            # In production, send email with reset token
-            # For now, return success regardless (don't reveal if email exists)
+            # In production, generate token and send email
+            logger.info("Password reset requested for: %s", email)
         except User.DoesNotExist:
-            pass
+            # Always return the same message — never reveal if email exists
+            logger.info("Password reset requested for non-existent email")
 
         return success_response(
             detail="If the email exists, a password reset link has been sent.",
@@ -175,12 +205,20 @@ class PasswordResetConfirmView(APIView):
     authentication_classes = []
 
     def post(self, request):
-        """Handle password reset confirm."""
+        """Handle password reset confirm.
+
+        NOTE: In production, this must validate the reset token against
+        stored tokens. The current implementation is a placeholder for
+        local development only.
+        """
         serializer = SetPasswordSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # In production, validate the token against stored tokens
-        # For now, return a placeholder response
-        return success_response(
-            detail="Password has been reset successfully.",
+        # TODO: Implement proper token validation in production
+        # Token should be a signed JWT or UUID linked to the user
+        # with an expiry time. For now, return a clear error:
+        return error_response(
+            "Password reset via token is not yet implemented. "
+            "Please contact your administrator.",
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
         )

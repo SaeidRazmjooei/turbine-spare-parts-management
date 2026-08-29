@@ -68,6 +68,33 @@ class ShutdownImpact(models.TextChoices):
     ENVIRONMENTAL_CRITICAL = "environmental_critical", "Environmental Critical"
 
 
+class KitType(models.TextChoices):
+    """Types of repair/maintenance kits."""
+
+    REPAIR = "repair", "Repair Kit"
+    OVERHAUL = "overhaul", "Overhaul Kit"
+    MAINTENANCE = "maintenance", "Maintenance Kit"
+    CONSUMABLE = "consumable", "Consumable Kit"
+
+
+class KitAvailabilityStatus(models.TextChoices):
+    """Status of kit availability check."""
+
+    FULLY_AVAILABLE = "fully_available", "Fully Available"
+    PARTIALLY_AVAILABLE = "partially_available", "Partially Available"
+    NOT_AVAILABLE = "not_available", "Not Available"
+
+
+class ProcurementPriority(models.IntegerChoices):
+    """Priority levels for procurement requests."""
+
+    VERY_HIGH = 1, "Very High"
+    HIGH = 2, "High"
+    MEDIUM = 3, "Medium"
+    LOW = 4, "Low"
+    VERY_LOW = 5, "Very Low"
+
+
 class ReplacementStrategy(models.TextChoices):
     """Replacement strategies for spare parts."""
 

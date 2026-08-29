@@ -1,7 +1,10 @@
 """API URL configuration for all v1 endpoints."""
 from django.urls import include, path
 
+from apps.core.search_views import GlobalSearchView
+
 urlpatterns = [
+    path("search/", GlobalSearchView.as_view(), name="global-search"),
     path("accounts/", include("apps.accounts.urls")),
     path("turbines/", include("apps.turbines.urls")),
     path("equipment/", include("apps.equipment.urls")),
@@ -16,4 +19,5 @@ urlpatterns = [
     path("reports/", include("apps.reports.urls")),
     path("notifications/", include("apps.notifications.urls")),
     path("audit-logs/", include("apps.audit_logs.urls")),
+    path("risk-engine/", include("apps.risk_engine.urls")),
 ]

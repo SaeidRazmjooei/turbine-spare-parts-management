@@ -1,6 +1,7 @@
 """Factory classes for repair_kits app test data."""
 import factory
 
+from apps.core.enums import KitType
 from apps.repair_kits.models import RepairKit, RepairKitItem
 from apps.spare_parts.factories import SparePartFactory
 
@@ -17,7 +18,7 @@ class RepairKitFactory(factory.django.DjangoModelFactory):
     name = factory.Sequence(lambda n: f"Repair Kit {n}")
     part_number = factory.Sequence(lambda n: f"RK-{n:03d}")
     description = factory.Faker("sentence")
-    kit_type = "Overhaul"
+    kit_type = KitType.OVERHAUL
     active = True
 
 

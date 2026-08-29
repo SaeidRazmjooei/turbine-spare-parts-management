@@ -31,8 +31,7 @@ This document describes the high-level architecture of the Turbine Spare Parts &
 
 ### Technology Stack
 
-> **Phase 2 Status**: All domain models, serializers, viewsets, admin, and tests are implemented.
-> Database migrations require a running PostgreSQL instance.
+> **Status**: All 20 phases are complete. 16 Django apps, 60+ API endpoints, 438 tests.
 - **Framework**: Django 4.2+ with Django REST Framework
 - **Database**: PostgreSQL 16
 - **Authentication**: JWT (SimpleJWT) with token refresh
@@ -56,10 +55,11 @@ apps/
 ├── suppliers/         # Supplier directory
 ├── maintenance/       # Maintenance records
 ├── documents/         # Document management
-├── reports/           # Analytics and reporting
-├── notifications/     # In-app notifications
-├── audit_logs/        # Audit trail
-└── core/              # Shared base models, enums, utilities
+├── reports/           # Analytics, reporting, Excel import/export
+├── notifications/     # In-app notifications (8 types, priority-based)
+├── audit_logs/        # Immutable audit trail
+├── risk_engine/       # Criticality scoring, redundancy, risk calculation
+└── core/              # Shared base models, enums, global search, utilities
 ```
 
 #### 2. Layered Architecture (per app)

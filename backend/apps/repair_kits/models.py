@@ -6,6 +6,7 @@ All-or-nothing: cannot issue a kit if any item is out of stock.
 from django.db import models
 from django.core.validators import MinValueValidator
 
+from apps.core.enums import KitType
 from apps.core.models import BaseModel, BaseModelUUID
 
 
@@ -21,9 +22,9 @@ class RepairKit(BaseModelUUID):
     description = models.TextField(blank=True, default="")
     kit_type = models.CharField(
         max_length=50,
-        blank=True,
-        default="",
-        help_text="Type of repair kit (e.g., Overhaul, Minor Repair)",
+        choices=KitType.choices,
+        default=KitType.REPAIR,
+        help_text="Type of kit",
     )
     equipment = models.ForeignKey(
         "equipment.Equipment",
@@ -47,6 +48,10 @@ class RepairKit(BaseModelUUID):
         verbose_name = "Repair Kit"
         verbose_name_plural = "Repair Kits"
         ordering = ["name"]
+        indexes = [
+            models.Index(fields=["kit_type"], name="idx_rk_kit_type"),
+            models.Index(fields=["active"], name="idx_rk_active"),
+        ]
 
     def __str__(self) -> str:
         """Return string representation."""
@@ -61,6 +66,13 @@ class RepairKit(BaseModelUUID):
     def item_count(self) -> int:
         """Return number of items in kit."""
         return self.kit_items.count()
+
+    @property
+    def total_parts_required(self) -> int:
+        """Return total number of parts needed for the kit."""
+        return sum(
+            item.required_quantity for item in self.kit_items.all()
+        )
 
 
 class RepairKitItem(BaseModelUUID):

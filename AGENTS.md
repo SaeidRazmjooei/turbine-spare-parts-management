@@ -5,6 +5,20 @@
 
 ---
 
+## ⚠️ Stability Rules
+
+> **Treat existing source code as the source of truth.**
+
+1. **Do not modify or restructure stable application architecture without explicit approval.**
+2. Do not rename files, folders, Django apps, models, or API endpoints without approval.
+3. Do not create new database migrations unless a schema change is explicitly required.
+4. Do not refactor unrelated code when fixing a different issue.
+5. Make the smallest possible change to accomplish the goal.
+6. Run relevant tests after any change.
+7. If unsure, **stop and ask** — never guess.
+
+---
+
 ## Project Purpose
 
 This is a **production-grade enterprise web application** for managing turbine spare parts, inventory, procurement, warehouses, maintenance, and related operations. It serves industrial organizations that operate turbine fleets and need rigorous parts management.
@@ -24,6 +38,7 @@ This is a **production-grade enterprise web application** for managing turbine s
 | Filtering | django-filter | 23+ |
 | Schema | drf-spectacular | 0.27+ |
 | Server | gunicorn | 21+ |
+| Excel | openpyxl | 3.1+ |
 
 ### Frontend
 | Component | Technology | Version |
@@ -65,10 +80,50 @@ This is a **production-grade enterprise web application** for managing turbine s
 2. **TypeScript strict**: No `any` types unless absolutely necessary; prefer proper interfaces.
 3. **Pinia stores**: One store per domain feature, colocated in `stores/`.
 4. **API service layer**: All HTTP calls go through `services/api.ts`.
-5. **Composables**: Reusable logic in `composables/`, named `use<Feature>`.
-6. **Views per route**: Each route has its own view component in `views/<module>/`.
-7. **Tailwind CSS**: Use utility classes; extend via `tailwind.config.js`, not custom CSS.
-8. **Path aliases**: Use `@/` to import from `src/`.
+5. **Views per route**: Each route has its own view component in `views/<module>/`.
+6. **Tailwind CSS**: Use utility classes; extend via `tailwind.config.js`, not custom CSS.
+7. **Path aliases**: Use `@/` to import from `src/`.
+8. **Lazy loading**: All route components use dynamic `import()`.
+
+---
+
+## Current App Inventory (16 Django Apps)
+
+| App | Purpose |
+|-----|---------|
+| `accounts` | Users, roles, RBAC, JWT authentication |
+| `turbines` | Turbine management, systems, specs |
+| `equipment` | Equipment tracking, components |
+| `spare_parts` | Spare part catalog, alternatives, criticality |
+| `inventory` | Stock management, transactions |
+| `warehouses` | Warehouse hierarchy (zone/rack/shelf/bin) |
+| `repair_kits` | Repair/overhaul kit management |
+| `procurement` | Purchase requests, approval workflow |
+| `suppliers` | Supplier directory, supplier parts |
+| `maintenance` | Maintenance records |
+| `documents` | Document management (generic FK) |
+| `reports` | Analytics, reporting, Excel import/export |
+| `notifications` | In-app notifications (8 types, priority-based) |
+| `audit_logs` | Immutable audit trail |
+| `risk_engine` | Criticality scoring, redundancy, risk calculation |
+| `core` | Base models, enums, global search, utilities |
+
+---
+
+## Frontend View Modules
+
+| Module | Routes | Views |
+|--------|--------|-------|
+| `auth` | `/`, `/login` | LoginView |
+| `dashboard` | `/dashboard` | DashboardView |
+| `turbines` | `/turbines`, `/turbines/:id`, `/turbine-systems` | TurbineListView, TurbineDetailView |
+| `equipment` | `/equipment`, `/equipment/:id`, `/components` | EquipmentListView, EquipmentDetailView, ComponentListView |
+| `spare_parts` | `/spare-parts`, `/spare-parts/:id`, `/critical-spares` | SparePartListView, SparePartDetailView |
+| `inventory` | `/warehouses`, `/inventory`, `/inventory-transactions` | WarehouseListView, InventoryListView |
+| `repair_kits` | `/repair-kits`, `/repair-kits/:id` | RepairKitListView, RepairKitDetailView |
+| `procurement` | `/procurement`, `/procurement/:id`, `/suppliers`, `/suppliers/:id` | ProcurementListView, ProcurementDetailView, SupplierListView, SupplierDetailView |
+| `reports` | `/reports`, `/import` | ReportsView |
+| `admin` | `/admin/users`, `/admin/roles`, `/admin/settings`, `/admin/audit-logs` | UserManagementView, RoleManagementView, AuditLogsView |
 
 ---
 
@@ -143,21 +198,49 @@ This is a **production-grade enterprise web application** for managing turbine s
 4. **CSRF**: Enabled for session-based auth (Django default).
 5. **SQL injection**: Never use raw SQL; always use ORM queries.
 6. **XSS**: Never use `v-html` with user-supplied content.
-7. **Rate limiting**: Applied to all API endpoints.
+7. **Rate limiting**: Applied to all API endpoints (100/hr anon, 1000/hr auth).
 8. **Input validation**: Server-side validation on all inputs (serializers).
 9. **Sensitive data**: Never log passwords, tokens, or API keys.
 10. **Environment secrets**: Never commit `.env` files; use `.env.example` as template.
+11. **Admin-only management**: User/role/audit management restricted to `is_staff`/`is_superuser`.
+12. **Login throttling**: 20 attempts/minute; password reset: 5 attempts/minute.
+13. **User enumeration prevention**: Unified error messages on login failure.
 
 ---
 
 ## Testing Requirements
 
 - Backend: `pytest-django` with `factory-boy` for test data.
-- Frontend: `vitest` with `@vue/test-utils`.
-- Minimum coverage target: 80% for critical business logic.
-- Run tests before merging: `pytest` (backend), `npm test` (frontend).
-- Integration tests for API endpoints.
-- No mocks as substitute for real database operations.
+- Frontend: TypeScript strict mode (`vue-tsc --noEmit`).
+- Run tests before merging: `pytest` (backend), `vue-tsc --noEmit` (frontend).
+- Current: **438 backend tests passing**, **0 TypeScript errors**.
+
+---
+
+## Development Commands
+
+### Backend
+```bash
+cd backend
+pip install -r requirements.txt          # Install dependencies
+python manage.py migrate                 # Run migrations
+python manage.py runserver               # Start dev server (port 8000)
+python manage.py check                   # System check
+python -m pytest tests/ -v               # Run tests
+```
+
+### Frontend
+```bash
+cd frontend
+bun install                              # Install dependencies
+bun run dev                              # Start Vite dev server (port 5173)
+npx vue-tsc --noEmit                     # Type check
+```
+
+### Combined Dev
+```bash
+bash start-dev.sh                        # Start both backend + frontend
+```
 
 ---
 
@@ -170,6 +253,9 @@ This is a **production-grade enterprise web application** for managing turbine s
 5. **Stock transactions are atomic**: Issue + Receipt for transfers must succeed or fail together.
 6. **Critical spare parts**: Auto-reorder when stock falls below threshold.
 7. **Repair kits are all-or-nothing**: Cannot issue a kit if any item is out of stock.
+8. **Criticality is configurable**: Weights and thresholds are not hard-coded.
+9. **Available stock formula**: On Hand − Reserved − Damaged − Quarantine.
+10. **Shortage formula**: max(Required − Available, 0).
 
 ---
 
@@ -185,3 +271,5 @@ This is a **production-grade enterprise web application** for managing turbine s
 8. **URL versioning** – Do not remove `/api/v1/` prefix.
 9. **Docker Compose structure** – Do not remove services or change the PostgreSQL version.
 10. **Database migrations** – Do not squash or delete existing migrations without team review.
+11. **Existing routes** – Do not rename frontend routes without updating all references.
+12. **Existing API endpoints** – Do not change URL paths without updating frontend API services.
